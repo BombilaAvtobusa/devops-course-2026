@@ -36,5 +36,13 @@ world_writable=$(find /var/www/devops-site -perm -o+w)
 key_mode=$(sudo stat -c '%a' /etc/ssl/private/devops.key)
 check 'No world-writable resources and TLS key mode 600' ':600' "$world_writable:$key_mode"
 
+
+echo '[5] Containers'
+check 'Docker active' active "$(systemctl is-active docker)"
+check 'PostgreSQL container ready' healthy "$(docker inspect -f '{{.State.Health.Status}}' app-db-1)"
+listeners=$(ss -H -tln | awk '$4 ~ /:(5000|5432)$/ && $4 !~ /^127[.]0[.]0[.]1:/ {print $4}')
+check 'No external listeners on 5000 or 5432' '' "$listeners"
+check 'Mode of application .env' 600 "$(stat -c '%a' ~/app/.env)"
+
 printf 'Passed: %s, failed: %s\n' "$pass" "$fail"
 test "$fail" -eq 0

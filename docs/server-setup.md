@@ -87,8 +87,28 @@ server {
     location / {
         try_files $uri $uri/ =404;
     }
+    location /app/ {
+        proxy_pass http://127.0.0.1:5000/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
     error_page 404 /404.html;
     access_log /var/log/nginx/devops-site.access.log;
     error_log /var/log/nginx/devops-site.error.log;
 }
 ```
+
+## 9. Контейнеризация
+Docker Engine 29.10.1, Docker Compose version v5.8.1. Подключите официальный подписанный
+APT-репозиторий Docker для noble и установите docker-ce, docker-ce-cli,
+containerd.io, docker-buildx-plugin и docker-compose-plugin. Включите
+docker.service. В группе docker состоит devops, затем требуется новый вход.
+Доставьте каталог app/ в ~/app, исключив .env. Создайте на сервере .env
+по .env.example с новым паролем, правами 600 и владельцем devops.
+Запустите docker compose up -d --build. PostgreSQL хранит данные на томе
+app_db_data. СУБД доступна по имени db во внутренней сети app_backend.
+Снаружи контейнера приложение принимает трафик только на 127.0.0.1:5000.
+Путь /app/ в конфигурации Nginx проксируется на этот адрес. Проверьте
+nginx -t, перезагрузите конфигурацию и проверьте /app/health по HTTPS.
