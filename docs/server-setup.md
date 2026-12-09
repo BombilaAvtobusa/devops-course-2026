@@ -54,3 +54,41 @@ HTTP/HTTPS: 2222/tcp, 80/tcp, 443/tcp. Для 2222/tcp примените ufw li
 01-clean-install — Ubuntu Server после установки и начального обновления.
 02-keys-configured — создан devops, подтверждён вход по ключу.
 03-ssh-hardened — порт 2222, вход только devops по ключу.
+
+## 8. Веб-сервер
+Установите пакет nginx. Запишите конфигурацию ниже в /etc/nginx/sites-available/devops-site.
+Включите её через ссылку в sites-enabled и отключите ссылку default. /var/www/devops-site принадлежит
+devops:devops и имеет режим 755. Файлы получают режим 644 через rsync.
+Команда формирования сертификата:
+```bash
+sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048  -keyout /etc/ssl/private/devops.key -out /etc/ssl/certs/devops.crt  -subj '/CN=devops.local' -addext 'subjectAltName=DNS:devops.local'
+```
+Ключ root:root 600, сертификат root:root 644. Проверьте nginx -t и выполните
+systemctl reload nginx. Перед запуском scripts/deploy.sh на хосте получите
+сертификат через SSH и проверьте разрешение имени devops.local.
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name devops.local;
+    return 301 https://$host$request_uri;
+    access_log /var/log/nginx/devops-site.access.log;
+}
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    ssl_certificate /etc/ssl/certs/devops.crt;
+    ssl_certificate_key /etc/ssl/private/devops.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_name devops.local;
+    root /var/www/devops-site;
+    index index.html;
+    location / {
+        try_files $uri $uri/ =404;
+    }
+    error_page 404 /404.html;
+    access_log /var/log/nginx/devops-site.access.log;
+    error_log /var/log/nginx/devops-site.error.log;
+}
+```
