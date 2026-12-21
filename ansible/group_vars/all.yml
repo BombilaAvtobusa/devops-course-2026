@@ -1,0 +1,7 @@
+---
+app_image: ghcr.io/bombilaavtobusa/devops-ci-app
+app_tag: "{{ lookup('env', 'DEVOPS_APP_TAG') }}"
+app_container_name: devops-ci-app
+app_host_port: 5000
+app_internal_port: 5000
+devops_public_key_file: "{{ lookup('env', 'DEVOPS_SSH_KEY', default='~/.ssh/devops_pr11_voychuk') | expanduser }}.pub"

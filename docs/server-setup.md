@@ -112,3 +112,26 @@ app_db_data. СУБД доступна по имени db во внутренн�
 Снаружи контейнера приложение принимает трафик только на 127.0.0.1:5000.
 Путь /app/ в конфигурации Nginx проксируется на этот адрес. Проверьте
 nginx -t, перезагрузите конфигурацию и проверьте /app/health по HTTPS.
+
+## 10. Ansible
+
+Каталог `ansible/` описывает отдельный клон VirtualBox `devops-pr11-voychuk` с Ubuntu Server 24.04. Управляющий узел — Ubuntu в WSL. Ansible подключается по SSH через сеть Host-only к `192.168.56.101`, порт `22`. Отпечаток SSH проверяется по консоли виртуальной машины до первого подключения.
+
+- `inventory/bootstrap.ini` использует `student` и первичный доступ с sudo. После проверки доступа `devops` временные полномочия для bootstrap следует отозвать.
+- `inventory/prod.ini` использует `devops` и отдельный закрытый ключ из файловой системы управляющего узла. Публичный ключ для роли SSH должен находиться рядом с закрытым и иметь суффикс `.pub`.
+- `base` устанавливает Docker Engine из официального репозитория и зависимости. `ssh` создаёт учётную запись, устанавливает ключ и включает UFW с входящими TCP-портами 22 и 80. `nginx` задаёт reverse proxy. `app` сначала скачивает образ, затем запускает его и ждёт здорового ответа.
+- Источник образа — `ghcr.io/bombilaavtobusa/devops-ci-app`. Проверенный тег — `25defaa2478ac9555679a15d24420b53dae44328`. Порт контейнера 5000 опубликован на loopback ВМ. В сети Host-only `/health` доступен через Nginx на порту 80.
+
+```bash
+cd ansible
+ansible-galaxy collection install -r requirements.yml
+export DEVOPS_VM_HOST=192.168.56.101
+export DEVOPS_APP_TAG=25defaa2478ac9555679a15d24420b53dae44328
+export DEVOPS_SSH_KEY="$HOME/.ssh/devops_pr11_voychuk"
+ansible-playbook -i inventory/bootstrap.ini --private-key "$DEVOPS_SSH_KEY" --ask-become-pass site.yml
+ansible-playbook site.yml
+ansible-playbook audit.yml
+curl --fail "http://$DEVOPS_VM_HOST/health"
+```
+
+Для проверенного проброса на управляющем узле можно задать `DEVOPS_VM_PORT`. Порт SSH в гостевой системе остаётся 22. При отсутствии нового тега Ansible завершает задачу загрузки до смены контейнера. `audit.yml` сверяет состояние, точный тег и работоспособность работающего сервиса без внесения изменений.

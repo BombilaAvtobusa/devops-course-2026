@@ -1,0 +1,21 @@
+---
+- name: Configure and deploy the DevOps VM
+  hosts: vm
+  become: true
+  gather_facts: false
+  pre_tasks:
+    - name: Require an explicit host and a full commit SHA
+      ansible.builtin.assert:
+        that:
+          - hostvars[inventory_hostname].ansible_host | length > 0
+          - app_tag is match('^[a-f0-9]{40}$')
+      delegate_to: localhost
+      become: false
+      run_once: true
+    - name: Gather managed host facts
+      ansible.builtin.setup:
+  roles:
+    - base
+    - ssh
+    - nginx
+    - app
