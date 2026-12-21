@@ -1,0 +1,54 @@
+---
+- name: Audit the deployed VM without changing its state
+  hosts: vm
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Check that the selected container is running
+      community.docker.docker_container_info:
+        name: '{{ app_container_name }}'
+      register: deployed_container
+
+    - name: Assert that the selected version is running
+      ansible.builtin.assert:
+        that:
+          - deployed_container.exists
+          - deployed_container.container.State.Running
+          - deployed_container.container.Config.Image == app_image ~ ':' ~ app_tag
+
+    - name: Read listening TCP sockets
+      ansible.builtin.command: ss -ltnH
+      register: listen_sockets
+      changed_when: false
+
+    - name: Read the effective SSH configuration
+      ansible.builtin.command: sshd -T
+      register: ssh_settings
+      changed_when: false
+
+    - name: Read UFW status
+      ansible.builtin.command: ufw status
+      register: firewall
+      changed_when: false
+
+    - name: Check health through Nginx
+      ansible.builtin.uri:
+        url: http://127.0.0.1/health
+        return_content: true
+      register: external_health
+
+    - name: Check health directly through the container port
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_host_port }}/health"
+        return_content: true
+      register: direct_health
+
+    - name: Validate observed server state
+      ansible.builtin.assert:
+        that:
+          - "('127.0.0.1:' ~ (app_host_port | string)) in listen_sockets.stdout"
+          - "'passwordauthentication no' in ssh_settings.stdout_lines"
+          - "'permitrootlogin no' in ssh_settings.stdout_lines"
+          - "'Status: active' in firewall.stdout_lines"
+          - external_health.json.status == 'ok'
+          - direct_health.json.status == 'ok'
